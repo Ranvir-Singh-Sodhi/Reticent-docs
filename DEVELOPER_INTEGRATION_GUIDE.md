@@ -8,12 +8,13 @@ endpoint is **not** an OpenAI-compatible chat-completions endpoint.
 
 1. Your server sends a prompt to Reticent AI with an API key.
 2. Reticent AI applies the masking rules for that API key.
-3. The sanitized prompt is sent to Groq using the provider key configured on
-   the Reticent AI server.
+3. The sanitized prompt is sent to the provider configured for that API key.
+   Groq uses Reticent AI's hosted provider key; OpenAI and Anthropic use
+   credentials saved by the account owner in the dashboard.
 4. Reticent AI restores matched values in the response and returns both the
    sanitized and restored text.
 
-Only the sanitized prompt is sent to Groq. The API response includes the
+Only the sanitized prompt is sent to the selected provider. The API response includes the
 restored response, so treat it as potentially containing sensitive data.
 Redaction is pattern-based and cannot guarantee that every sensitive value
 will be detected.
@@ -25,12 +26,17 @@ will be detected.
   including the first one generated at registration, can be revoked there; if
   all keys are revoked, generate a new one before calling the API (sign-in does
   not recreate keys automatically).
-- Configure `GROQ_API_KEY` on the Reticent AI server. Callers do not send an
-  OpenAI or Groq provider key.
-- Free and Startup accounts use the fixed GPT OSS 20B model. Enterprise
-  accounts use the model selected in the account settings (GPT OSS 20B or 120B).
-  The sanitize endpoint does not accept a `model`, `messages`, `temperature`,
-  or `stream` option.
+- Configure `GROQ_API_KEY` on the Reticent AI server for hosted Groq requests.
+  To use OpenAI or Anthropic, accept the current DPDP consent notice and save
+  the provider credential in the dashboard's **API Keys** settings. Provider
+  credentials are encrypted at rest and are never returned by key-list APIs.
+  Never include a provider credential in a sanitize request.
+- For hosted Groq requests, Free and Startup accounts use the fixed GPT OSS
+  20B model. Enterprise accounts use the model selected in account settings
+  (GPT OSS 20B or 120B).
+  OpenAI and Anthropic models can be selected in the dashboard or overridden
+  for one request. The sanitize endpoint does not accept `messages`,
+  `temperature`, or `stream`.
 - Use HTTPS for deployed environments.
 
 ## Plans, quotas, and models
@@ -42,28 +48,30 @@ Free when `plan_expires_at` passes. See the in-app Legal Policies page
 (`/legal`) for terms, cancellation, and refunds.
 
 The plan and monthly quotas belong to the user account and are shared by all
-API keys owned by that account. Startup allows
-10,000,000 request units **or** 10,000,000 LLM tokens per calendar month,
-whichever limit is reached first. Enterprise allows 50,000,000 request units
-**or** 50,000,000 LLM tokens per calendar month, whichever is reached first. LLM
-tokens include provider-reported prompt and completion tokens. Free accounts allow
-100 request units per month and do not have a separate token quota.
+API keys owned by that account. Startup allows 10,000,000 request units or
+10,000,000 hosted Groq tokens, whichever limit is reached first. Enterprise
+allows 50,000,000 request units or 50,000,000 hosted Groq tokens, whichever
+limit is reached first. Free accounts allow 100 request units per billing
+cycle and have a hosted Groq token limit of 150,000. BYOK requests do not
+consume Reticent's hosted Groq token budget; provider-reported token counts are
+retained as audit metadata.
 
 There is no per-request character limit on the prompt. Request usage is
 weighted by the complete prompt sent for processing, including extracted
 document text: Each started block of 20,000 characters counts as one request unit
 (1–20,000 characters = 1 unit; 20,001–40,000 = 2; 40,001–60,000 = 3).
 Requests are not rejected just for being large. A weighted request can take
-usage past the monthly request quota; subsequent requests are throttled with
-HTTP `429` until the next calendar month. Reaching the separate monthly token
-quota remains a hard stop. There is no automatic overage. Request and token
-usage reset at the beginning of each calendar month. The 10 MB upload and
-80,000-character extracted-text limits still apply. Free and Startup accounts
-always use GPT OSS 20B. Enterprise accounts can use the account-selected GPT OSS
-20B or GPT OSS 120B model.
+usage past the rolling 30-day request quota; subsequent requests are throttled with
+HTTP `429` until the next account billing cycle. Hosted Groq requests are also
+blocked when the plan's hosted token quota is reached; BYOK requests are not
+blocked by that token quota. There is no automatic overage. Request units reset
+at the start of the 30-day billing cycle; hosted token usage resets monthly.
+The 10 MB upload and 80,000-character extracted-text limits still apply. For
+hosted Groq requests, Free and Startup accounts use GPT OSS 20B; Enterprise
+accounts can use the account-selected GPT OSS 20B or GPT OSS 120B model.
 
 The dashboard's **Sanitized requests** card and the plan usage bar both show
-this account-wide request-unit total for the current month. A request is
+this account-wide request-unit total for the current billing cycle. A request is
 counted when it passes authentication, before sanitizing runs, so a request that
 later fails still counts toward quota. The PII-redacted and latency cards are
 per selected API key.
@@ -86,13 +94,27 @@ Send a JSON object with one required string field:
 
 ```json
 {
-  "prompt": "Please review this customer application."
+  "prompt": "Please review this customer application.",
+  "provider": "openai",
+  "model": "gpt-4o-mini"
 }
 ```
 
+`provider` and `model` are optional. If omitted, the API key's saved provider
+and model are used. Supported provider values are `groq`, `openai`, and
+`anthropic`. Groq follows the account plan's existing model rules; for OpenAI
+and Anthropic, the model defaults to `gpt-4o-mini` and
+`claude-sonnet-4-5-20250929`, respectively, unless configured on the key.
+Allowed OpenAI models are `gpt-4o-mini` and `gpt-4o`; allowed Anthropic models
+are `claude-sonnet-4-5-20250929` and `claude-haiku-4-5-20251001`. Model IDs
+outside these dashboard choices are rejected, including when supplied as a
+per-request override. Overrides do not change saved settings. A BYOK provider
+must have a key saved for that API key in the dashboard. Never pass provider
+API keys in the sanitize payload.
+
 The endpoint accepts one caller-supplied prompt string, including prompts
 larger than 20,000 characters. Larger prompts consume proportionally more
-monthly request usage as described above. It does not accept OpenAI-style
+request units as described above. It does not accept OpenAI-style
 role/message arrays.
 
 ### Successful response
@@ -115,13 +137,16 @@ as you would any data that may contain the original sensitive values.
 
 ### Upload a file
 
-Send `multipart/form-data` with a `file` field and an optional `prompt` field.
+Send `multipart/form-data` with a `file` field and optional `prompt`, `provider`,
+and `model` fields. `provider` and `model` follow the same rules as JSON requests.
 Use the limits and supported formats described in [Uploads](#uploads).
 
 ```sh
 curl -X POST "$RETICENT_BASE_URL/sanitize/" \
   -H "X-API-Key: $RETICENT_API_KEY" \
   -F "prompt=Summarize this document." \
+  -F "provider=anthropic" \
+  -F "model=claude-sonnet-4-5-20250929" \
   -F "file=@./application.pdf"
 ```
 
@@ -216,7 +241,7 @@ Encrypted PDFs, legacy `.doc`/`.xls` files, binary files, and code/config files
 that are not UTF-8 text are not supported. Dotenv secret files (`.env`,
 `.env.production`, `.env.local`, and similar) are refused with a warning
 without being read or forwarded to the AI provider; the attempt still counts
-against the monthly request quota. Files that merely use the `.env` extension
+against the rolling 30-day request quota. Files that merely use the `.env` extension
 (for example `sample.env`) remain supported.
 
 ## Errors
@@ -225,10 +250,10 @@ The API returns JSON errors. Common status codes are:
 
 | Status | Meaning |
 |---|---|
-| `400` | Missing/invalid prompt, prompt too long, or unsupported/oversized upload. |
+| `400` | Missing/invalid prompt, unsupported/oversized upload, invalid provider/model, missing saved BYOK key, or rejected BYOK credential. |
 | `401` | Missing, invalid, or revoked API key. |
 | `413` | The prompt plus extracted document text exceeds the LLM provider's per-request token limit for the account's model/tier. Upload a smaller file or split it into smaller parts; the request units already charged are not refunded. |
-| `429` | The API key exceeded the per-key rate limit (1,000 requests per minute by default; retry after a short delay) or the account reached its monthly request or LLM-token quota (requests resume after reset). |
+| `429` | The API key exceeded the per-key rate limit (1,000 requests per minute by default; retry after a short delay), the account reached its rolling 30-day request quota, or the upstream BYOK provider rate-limited the request. Hosted Groq token quota errors also use this status. |
 | `502` | The LLM provider is not configured or could not return a response. |
 | `500` | Redaction failed; the request is blocked. |
 | `503` | Usage storage is temporarily unavailable. |
