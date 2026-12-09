@@ -221,8 +221,11 @@ Person-like values in JSON fields ending in `name` (for example
 `app_name`, and `tool_name` are excluded. Uploaded spreadsheet columns with
 sensitive headings and recognized tab-delimited personal-record rows are also
 considered. Numeric dates in recognized rows are classified before phone
-detection. Pattern-based detection can miss values, so validate the behavior
-against your own data before relying on it.
+detection. Person-context role cues only match capitalized 2–4 word names;
+capitalized display names in `From:`, `To:`, and `Cc:` email headers are also
+redacted. Phone matching preserves uppercase `ORD-`, `INV-`, `TXN-`, and
+`REF-` reference codes. Pattern-based detection can miss values, so validate
+the behavior against your own data before relying on it.
 
 ## Uploads
 
