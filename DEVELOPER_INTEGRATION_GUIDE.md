@@ -215,9 +215,14 @@ general-purpose named-entity recognition.
 
 Other supported redaction categories, including credentials, addresses, and
 identity-related values, remain enabled independently of those four switches.
-Uploaded spreadsheet columns with sensitive headings are also considered.
-Pattern-based detection can miss values, so validate the behavior against
-your own data before relying on it.
+These include UPI IDs, Indian GSTIN, PAN, IFSC, and bank-account identifiers.
+Person-like values in JSON fields ending in `name` (for example
+`vendor_name` or `employee_name`) are redacted; keys such as `company_name`,
+`app_name`, and `tool_name` are excluded. Uploaded spreadsheet columns with
+sensitive headings and recognized tab-delimited personal-record rows are also
+considered. Numeric dates in recognized rows are classified before phone
+detection. Pattern-based detection can miss values, so validate the behavior
+against your own data before relying on it.
 
 ## Uploads
 
