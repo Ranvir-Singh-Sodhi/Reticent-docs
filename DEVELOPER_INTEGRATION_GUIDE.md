@@ -208,10 +208,19 @@ directly in shell history or scripts.
 ## Masking behavior
 
 Each API key has independent switches for email addresses, phone numbers,
-credit-card numbers, and names. The Account Settings values are defaults for
-new keys; change an existing key in the dashboard's **API Keys** masking
-controls. Name matching uses patterns and person-context cues; it is not
-general-purpose named-entity recognition.
+credit-card numbers, names, and optional unstructured person-name detection.
+The Account Settings values are defaults for new keys; change an existing key
+in the dashboard's **API Keys** masking controls. `ner_person_names` defaults
+to off and runs only when `mask_names` is also on. When enabled, the API uses
+the lightweight `en_core_web_sm` spaCy model locally in memory after
+deterministic masking; no text is sent to an external NER service. The model
+is loaded once per process on demand. This can detect names in prose and
+transcripts that deterministic patterns miss, at the cost of additional
+latency. If spaCy or the model is unavailable, deterministic masking continues
+without NER. Entity recognition is probabilistic and can miss names or
+misclassify text; validate it against your data before relying on it.
+The Docker images install spaCy and the model at build time, so image builds
+need package/model download access; runtime inference remains local.
 
 Other supported redaction categories, including credentials, addresses, and
 identity-related values, remain enabled independently of those four switches.
