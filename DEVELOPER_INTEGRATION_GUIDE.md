@@ -221,6 +221,10 @@ without NER. Entity recognition is probabilistic and can miss names or
 misclassify text; validate it against your data before relying on it.
 The Docker images install spaCy and the model at build time, so image builds
 need package/model download access; runtime inference remains local.
+Conversational and email cues also help recover names that the model misses or
+labels as locations/organizations. Known locations, organization suffixes, and
+technology terms are excluded; the recovery logic uses the existing model and
+adds no dependencies.
 
 Other supported redaction categories, including credentials, addresses, and
 identity-related values, remain enabled independently of those four switches.
