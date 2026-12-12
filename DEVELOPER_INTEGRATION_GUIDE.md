@@ -26,8 +26,7 @@ will be detected.
   including the first one generated at registration, can be revoked there; if
   all keys are revoked, generate a new one before calling the API (sign-in does
   not recreate keys automatically).
-- Configure `GROQ_API_KEY` on the Reticent AI server for hosted Groq requests.
-  To use OpenAI or Anthropic, accept the current DPDP consent notice and save
+- To use OpenAI or Anthropic, accept the current DPDP consent notice and save
   the provider credential in the dashboard's **API Keys** settings. Provider
   credentials are encrypted at rest and are never returned by key-list APIs.
   Never include a provider credential in a sanitize request.
